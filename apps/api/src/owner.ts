@@ -1,0 +1,2 @@
+import {db} from './db';
+async function main(){const email=process.argv[2]?.trim().toLowerCase();if(!email)throw Error('Provide verified account email');const r=await db.query("UPDATE users SET role='owner' WHERE email=$1 AND verified=true RETURNING email",[email]);if(!r.rowCount)throw Error('Verified account not found');console.log('Owner assigned:',r.rows[0].email)}main().catch(e=>{console.error(e.message);process.exitCode=1}).finally(()=>db.end());
