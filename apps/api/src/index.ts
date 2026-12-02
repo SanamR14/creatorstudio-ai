@@ -20,10 +20,14 @@ if (
 }
 app.use(helmet(),express.json({limit:'100kb'}),cookieParser());app.use('/api',(req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.get('origin')!==origin){res.status(403).json({error:'Invalid origin'});return}next()});
 const limiter=rateLimit({windowMs:15*60*1000,limit:20});const hash=(s:string)=>createHash('sha256').update(s).digest('hex');const email=z.string().email().max(254).transform(s=>s.toLowerCase());const password=z.string().min(10).max(72).refine(s=>Buffer.byteLength(s)<=72);const cookie={httpOnly:true,secure:prod,sameSite:'lax' as const,path:'/'};
+
 async function sendVerification(
   address: string,
   token: string
 ): Promise<void> {
+
+  console.log("Verification function triggered");
+
   const url = `${origin}/verify?token=${token}`;
 
   await sendVerificationEmail(address, url);
