@@ -314,6 +314,13 @@ export async function completeGeneration(
 
     const job = result.rows[0];
 
+    if (job.budget_date) {
+  throw new CreditError(
+    'This job requires provider-aware settlement',
+    409
+  );
+}
+
     // Settlement is idempotent.
     if (job.status === 'completed') {
       await client.query('COMMIT');
@@ -395,6 +402,13 @@ export async function failGeneration(
     }
 
     const job = result.rows[0];
+
+    if (job.budget_date) {
+  throw new CreditError(
+    'This job requires provider-aware settlement',
+    409
+  );
+}
 
     // Prevent duplicate refunds.
     if (job.status === 'failed') {
