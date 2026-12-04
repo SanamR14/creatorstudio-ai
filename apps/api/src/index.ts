@@ -25,7 +25,14 @@ import { sendVerificationEmail } from './email';
 
 import { createCreditRouter } from './routes/credits';
 import { CreditError } from './services/credit.service';
+import {
+  createImageRouter
+} from './routes/image';
 
+import {
+  startRecoveryWorker,
+  stopRecoveryWorker
+} from './services/recovery.service';
 
 // ========================================
 // 1. APPLICATION CONFIGURATION
@@ -277,7 +284,14 @@ app.use(
   createCreditRouter(auth)
 );
 
+// ========================================
+// IMAGE GENERATION ROUTES — PHASE 5
+// ========================================
 
+app.use(
+  '/api/images',
+  createImageRouter(auth)
+);
 // ========================================
 // 9. REGISTER USER
 // ========================================
@@ -966,6 +980,7 @@ app.use((
 });
 
 
+
 // ========================================
 // 24. SERVER STARTUP
 // ========================================
@@ -995,12 +1010,15 @@ async function startServer() {
     );
 
     console.log(
+      'Image generation enabled:',
+      process.env.ENABLE_IMAGE_GENERATION === 'true'
+    );
+
+    console.log(
       'Connecting to PostgreSQL...'
     );
 
-
     await db.query('SELECT 1');
-
 
     console.log(
       'Database connected successfully'
@@ -1022,11 +1040,17 @@ async function startServer() {
         console.log(
           `Credit API: http://localhost:${port}/api/credits/prices`
         );
+
+        console.log(
+          `Image API: http://localhost:${port}/api/images`
+        );
+
+        startRecoveryWorker();
       }
     );
 
 
-    server.on('error', (error) => {
+    server.on('error', error => {
 
       console.error(
         'HTTP server error:',
@@ -1035,6 +1059,30 @@ async function startServer() {
 
       process.exit(1);
     });
+
+
+    function shutdown() {
+
+      stopRecoveryWorker();
+
+      server.close(() => {
+
+        void db.end()
+          .finally(() => process.exit(0));
+      });
+
+      // A pending job can be recovered
+      // after its lease expires.
+
+      setTimeout(
+        () => process.exit(0),
+        15000
+      ).unref();
+    }
+
+    process.once('SIGTERM', shutdown);
+
+    process.once('SIGINT', shutdown);
 
   } catch (error) {
 
@@ -1047,7 +1095,6 @@ async function startServer() {
   }
 }
 
-
-// Start the server outside all route handlers.
-
 startServer();
+
+
