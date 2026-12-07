@@ -1,0 +1,21 @@
+import {Router,RequestHandler,raw} from 'express';
+import {z} from 'zod';
+import {db} from '../db';
+import {videoInput,quote,models} from '../providers/video-models';
+import {allowed,assertAccess,enabled,createVideo,jobDetails,publicJob,videos,publicVideo,ownedVideo} from '../services/video.service';
+import {storeAsset} from '../services/video-storage.service';
+import {getDownloadUrl} from '../services/storage.service';
+import {CreditError} from '../services/credit.service';
+const uuid=z.string().uuid();
+export function createVideoRouter(auth:RequestHandler){const r=Router();r.use(auth);r.use((_q,s,n)=>{s.set('Cache-Control','private, no-store');n();});const uid=(s:any)=>s.locals.user.id as string;
+r.get('/config',async(_q,s)=>{s.json({enabled:enabled(),allowed:await allowed(uid(s)),models});});
+r.post('/quote',async(q,s)=>{s.json(quote(videoInput.parse(q.body)));});
+r.post('/generate',async(q,s)=>{const {idempotencyKey,...input}=q.body;s.status(202).json(await createVideo(uid(s),videoInput.parse(input),uuid.parse(idempotencyKey)));});
+r.post('/assets',async(_q,s,n)=>{await assertAccess(uid(s));if(!enabled())throw new CreditError('Video generation disabled',503);n();},raw({type:'application/octet-stream',limit:'10mb'}),async(q,s)=>{if(!Buffer.isBuffer(q.body)||!q.body.length)throw new CreditError('Missing asset',400);const count=await db.query('SELECT count(*)::int AS n FROM uploaded_assets WHERE user_id=$1',[uid(s)]);if(count.rows[0].n>=30)throw new CreditError('Asset limit reached',429);const a=await storeAsset(uid(s),q.body);const result=await db.query('INSERT INTO uploaded_assets(user_id,storage_key,content_type,size_bytes) VALUES($1,$2,$3,$4) RETURNING id,content_type',[uid(s),a.key,a.contentType,a.size]);s.status(201).json(result.rows[0]);});
+r.get('/jobs',async(_q,s)=>{const a=await db.query("SELECT * FROM generation_jobs WHERE user_id=$1 AND tool='video' AND budget_date IS NOT NULL ORDER BY created_at DESC LIMIT 100",[uid(s)]);s.json(a.rows.map(publicJob));});
+r.get('/jobs/:id',async(q,s)=>{s.json(await jobDetails(uid(s),uuid.parse(q.params.id)));});
+r.get('/',async(_q,s)=>{s.json(await Promise.all((await videos(uid(s))).map(publicVideo)));});
+r.get('/:id/download',async(q,s)=>{const v=await ownedVideo(uid(s),uuid.parse(q.params.id));s.json({url:await getDownloadUrl(v.storage_key,`creatorstudio-${v.id}.mp4`)});});
+r.patch('/:id/project',async(q,s)=>{const id=uuid.parse(q.params.id);const p=uuid.nullable().parse(q.body.projectId);const result=await db.query(`UPDATE generated_videos SET project_id=$3 WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND ($3::uuid IS NULL OR EXISTS(SELECT 1 FROM projects WHERE id=$3 AND user_id=$2 AND kind='video')) RETURNING id`,[id,uid(s),p]);if(!result.rowCount)throw new CreditError('Video or project not found',404);s.json(await publicVideo(await ownedVideo(uid(s),id)));});
+r.get('/:id',async(q,s)=>{s.json(await publicVideo(await ownedVideo(uid(s),uuid.parse(q.params.id))));});
+r.delete('/:id',async(q,s)=>{const a=await db.query('UPDATE generated_videos SET deleted_at=NOW() WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL RETURNING id',[uuid.parse(q.params.id),uid(s)]);if(!a.rowCount)throw new CreditError('Video not found',404);s.json({ok:true});});return r;}

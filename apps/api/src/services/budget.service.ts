@@ -1,4 +1,3 @@
-
 import 'dotenv/config';
 import type { PoolClient } from 'pg';
 import { CreditError } from './credit.service';
@@ -8,7 +7,6 @@ function positiveNumber(
   fallback: number,
   integer = false
 ): number {
-
   const value = Number(
     process.env[name] ?? fallback
   );
@@ -24,8 +22,11 @@ function positiveNumber(
   return value;
 }
 
-export const generationLimits = {
+// ========================================
+// GENERATION LIMITS
+// ========================================
 
+export const generationLimits = {
   userDailyLimit: positiveNumber(
     'IMAGE_MAX_DAILY_GENERATIONS',
     20,
@@ -41,9 +42,25 @@ export const generationLimits = {
   dailyBudgetUsd: positiveNumber(
     'AI_DAILY_BUDGET_USD',
     1
+  ),
+
+  videoUserDailyLimit: positiveNumber(
+    'VIDEO_MAX_DAILY_GENERATIONS',
+    2,
+    true
+  ),
+
+  videoOwnerDailyLimit: positiveNumber(
+    'VIDEO_OWNER_MAX_DAILY_GENERATIONS',
+    5,
+    true
+  ),
+
+  videoCap: positiveNumber(
+    'VIDEO_DAILY_BUDGET_USD',
+    2
   )
 };
-
 
 // ========================================
 // RESERVE DAILY GENERATION BUDGET
@@ -58,6 +75,17 @@ export async function reserveBudget(
     estimatedCost: number;
   }
 ) {
+  if (
+    !Number.isFinite(input.estimatedCost) ||
+    input.estimatedCost <= 0
+  ) {
+    throw new CreditError(
+      'Invalid estimated provider cost',
+      400
+    );
+  }
+
+  const isVideo = input.tool === 'video';
 
   const dateResult = await client.query(
     `SELECT
@@ -68,10 +96,38 @@ export async function reserveBudget(
   const usageDate: string =
     dateResult.rows[0].usage_date;
 
-  const dailyLimit = input.owner
-    ? generationLimits.ownerDailyLimit
-    : generationLimits.userDailyLimit;
+  // Select the correct daily generation limit.
 
+  const dailyLimit = isVideo
+    ? input.owner
+      ? generationLimits.videoOwnerDailyLimit
+      : generationLimits.videoUserDailyLimit
+    : input.owner
+      ? generationLimits.ownerDailyLimit
+      : generationLimits.userDailyLimit;
+
+  // Separate image and video spending limits.
+
+  const toolBudget = isVideo
+    ? generationLimits.videoCap
+    : generationLimits.dailyBudgetUsd;
+
+  const combinedBudget =
+    generationLimits.dailyBudgetUsd +
+    generationLimits.videoCap;
+
+  console.log('AI Budget Debug:', {
+    tool: input.tool,
+    owner: input.owner,
+    estimatedCost: input.estimatedCost,
+    dailyLimit,
+    toolBudget,
+    combinedBudget
+  });
+
+  // ========================================
+  // RESERVE USER GENERATION COUNT
+  // ========================================
 
   await client.query(
     `INSERT INTO ai_user_daily_usage (
@@ -87,7 +143,6 @@ export async function reserveBudget(
       input.tool
     ]
   );
-
 
   const userUsage = await client.query(
     `UPDATE ai_user_daily_usage
@@ -106,7 +161,6 @@ export async function reserveBudget(
     ]
   );
 
-
   if (!userUsage.rowCount) {
     throw new CreditError(
       'Daily generation limit reached',
@@ -114,6 +168,9 @@ export async function reserveBudget(
     );
   }
 
+  // ========================================
+  // INITIALIZE GLOBAL DAILY USAGE
+  // ========================================
 
   await client.query(
     `INSERT INTO ai_daily_usage (
@@ -124,6 +181,64 @@ export async function reserveBudget(
     [usageDate]
   );
 
+  // Lock the daily budget row to prevent
+  // concurrent requests exceeding the budget.
+
+  await client.query(
+    `SELECT usage_date
+     FROM ai_daily_usage
+     WHERE usage_date = $1
+     FOR UPDATE`,
+    [usageDate]
+  );
+
+  // ========================================
+  // CHECK TOOL-SPECIFIC SPENDING
+  // ========================================
+
+  const toolUsageResult = await client.query(
+    `SELECT
+       COALESCE(
+         SUM(
+           CASE
+             WHEN status = 'reserved'
+               THEN estimated_cost_usd
+             WHEN status IN ('completed', 'failed')
+               THEN provider_cost_usd
+             ELSE 0
+           END
+         ),
+         0
+       ) AS total_cost
+     FROM generation_jobs
+     WHERE budget_date = $1
+     AND tool = $2`,
+    [
+      usageDate,
+      input.tool
+    ]
+  );
+
+  const currentToolCost = Number(
+    toolUsageResult.rows[0].total_cost
+  );
+
+  if (
+    Math.round(
+      (currentToolCost + input.estimatedCost) *
+      1_000_000
+    ) >
+    Math.round(toolBudget * 1_000_000)
+  ) {
+    throw new CreditError(
+      'Daily tool budget reached',
+      429
+    );
+  }
+
+  // ========================================
+  // RESERVE GLOBAL PROVIDER BUDGET
+  // ========================================
 
   const budget = await client.query(
     `UPDATE ai_daily_usage
@@ -137,10 +252,9 @@ export async function reserveBudget(
     [
       usageDate,
       input.estimatedCost,
-      generationLimits.dailyBudgetUsd
+      combinedBudget
     ]
   );
-
 
   if (!budget.rowCount) {
     throw new CreditError(
@@ -149,9 +263,16 @@ export async function reserveBudget(
     );
   }
 
+  console.log('AI Budget Reserved:', {
+    tool: input.tool,
+    usageDate,
+    estimatedCost: input.estimatedCost,
+    reservedUsd: budget.rows[0].reserved_usd,
+    spentUsd: budget.rows[0].spent_usd
+  });
+
   return usageDate;
 }
-
 
 // ========================================
 // SETTLE RESERVED PROVIDER BUDGET
@@ -165,7 +286,6 @@ export async function settleBudget(
     accountedCost: number;
   }
 ) {
-
   const result = await client.query(
     `UPDATE ai_daily_usage
      SET
