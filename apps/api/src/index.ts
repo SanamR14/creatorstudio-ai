@@ -1,5 +1,8 @@
-
 import 'dotenv/config';
+import {createVideoRouter} from './routes/video';
+import {startVideoWorker,stopVideoWorker} from './services/video-recovery.service';
+
+
 
 import express, {
   Request,
@@ -292,6 +295,7 @@ app.use(
   '/api/images',
   createImageRouter(auth)
 );
+app.use('/api/videos',createVideoRouter(auth));
 // ========================================
 // 9. REGISTER USER
 // ========================================
@@ -1046,6 +1050,7 @@ async function startServer() {
         );
 
         startRecoveryWorker();
+        startVideoWorker();
       }
     );
 
@@ -1064,6 +1069,7 @@ async function startServer() {
     function shutdown() {
 
       stopRecoveryWorker();
+      stopVideoWorker();
 
       server.close(() => {
 
