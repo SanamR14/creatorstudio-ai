@@ -1,0 +1,8 @@
+# Phase 9B/C combined development update
+Back up your Phase 9A project, extract this archive over it, preserve your private env files, run npm ci and docker compose up -d. Apply db/migrations/story_recovery.sql with docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U studio -d studio < db/migrations/story_recovery.sql. Build both workspaces and run npm run dev. Keep ENABLE_STORY_AI=false and STORY_TOTAL_BUDGET_USD=2.
+
+Changes: draggable scene order, optional debounced autosave, fade-to-black per clip, background music volume, VTT alongside SRT, worker heartbeat and conservative interrupted-job recovery. Stale mock/export jobs requeue after 30 minutes; interrupted paid jobs become unknown and block new tasks for that story until owner acknowledges after checking provider billing. Budget is not refunded. No Azure. Existing assets remain revision-bound; edits including timeline changes require regeneration. Autosave is opt-in.
+
+Test migration, both builds, existing tools, drag ordering, autosave, fade, volume, mock export, SRT/VTT playback, worker restart and owner authorization. Test paid providers separately only after verifying model contracts and prices. No paid requests were made in development. Syntax transpilation only, not full build or runtime tests.
+
+Not completed: automatic batch orchestration, provider request-ID recovery, actual billing reconciliation and wallet ledger integration, precise word timing, embedded captions, sound effects, arbitrary trim and crossfades, production security/deployment validation. This is an incremental combined update, not a production-complete Phase 9.
