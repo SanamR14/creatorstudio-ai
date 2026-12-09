@@ -1,9 +1,0 @@
-# Phase 9 live-mode and layout update
-
-Extract over your backed-up Phase 9BC project. Existing .env files are excluded. Run npm ci, docker compose up -d, npm run build -w api, npm run build -w web, npm run dev. No new migration; story_recovery.sql must already be applied.
-
-Start with ENABLE_STORY_AI=false and confirm mock generation and responsive layout. For a script-only live test, set ENABLE_STORY_AI=true, STORY_TOTAL_BUDGET_USD=2, OPENROUTER_MODEL=openrouter/free, OPENROUTER_API_KEY (existing), STORY_COST_SCRIPT=0.01. The positive cost is a conservative internal reservation, not a provider price. Restart API. Open a saved five-second story, select Live AI, Generate script, confirm. Inspect job history and apply result only after reviewing it. Free model availability and JSON output are not guaranteed. Disable live mode again if testing fails. Never expose keys.
-
-For voice tests, configure existing ElevenLabs credentials and a conservative STORY_COST_VOICE per request based on current provider billing and text length. Other stages remain disabled unless their model/cost settings are present. Readiness indicates configuration presence only, not verified provider connectivity. Reference, lip and music endpoint contracts still need verification. Do not configure speculative model IDs or prices. The existing $2 cumulative estimate is not a hard provider billing cap; set provider-side limits. No live requests made during this update.
-
-Layout changes are scoped to the story editor: tabs, checkbox sizing, form spacing, responsive wrapping, production mode selector and scrollable job history. No screenshot was supplied; browser visual testing is required. Existing batch orchestration, billing reconciliation, exact subtitle timing and other unfinished features remain pending.
