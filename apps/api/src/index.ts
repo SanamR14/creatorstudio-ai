@@ -1,3 +1,6 @@
+import {storyPipelineRouter} from './routes/story-pipeline';
+import {startStoryWorker} from './services/story-pipeline';
+import {createStoryRouter} from './routes/story';
 import 'dotenv/config';
 import {createVideoRouter} from './routes/video';
 import {startVideoWorker,stopVideoWorker} from './services/video-recovery.service';
@@ -81,6 +84,7 @@ if (
 // ========================================
 
 app.use(helmet());
+app.use("/api/stories", express.json({limit:"2mb"}));
 
 app.use(
   express.json({
@@ -296,6 +300,8 @@ app.use(
   createImageRouter(auth)
 );
 app.use('/api/videos',createVideoRouter(auth));
+app.use('/api/story-pipeline',storyPipelineRouter(auth));
+app.use('/api/stories',createStoryRouter(auth));
 // ========================================
 // 9. REGISTER USER
 // ========================================
@@ -1050,6 +1056,7 @@ async function startServer() {
         );
 
         startRecoveryWorker();
+        startStoryWorker();
         startVideoWorker();
       }
     );
