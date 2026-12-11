@@ -40,6 +40,8 @@ import {
   stopRecoveryWorker
 } from './services/recovery.service';
 
+import masterStoryRoutes from "./routes/masterStory.routes";
+
 // ========================================
 // 1. APPLICATION CONFIGURATION
 // ========================================
@@ -85,6 +87,7 @@ if (
 
 app.use(helmet());
 app.use("/api/stories", express.json({limit:"2mb"}));
+app.use("/api/master-stories", express.json({limit:"2mb"}));
 
 app.use(
   express.json({
@@ -93,6 +96,7 @@ app.use(
 );
 
 app.use(cookieParser());
+
 
 
 // Origin validation
@@ -130,6 +134,8 @@ const limiter = rateLimit({
     error: 'Too many requests. Please try again later.'
   }
 });
+
+
 
 
 // ========================================
@@ -302,6 +308,7 @@ app.use(
 app.use('/api/videos',createVideoRouter(auth));
 app.use('/api/story-pipeline',storyPipelineRouter(auth));
 app.use('/api/stories',createStoryRouter(auth));
+app.use('/api/master-stories', auth, masterStoryRoutes);
 // ========================================
 // 9. REGISTER USER
 // ========================================
