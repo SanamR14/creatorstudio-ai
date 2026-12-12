@@ -56,6 +56,34 @@ async def generate_story(request: StoryRequest) -> MasterStory:
         scenes.append(scene)
     return MasterStory(**plan.model_dump(), scenes=scenes, audience=request.audience, language=request.language, factual_review_required=request.story_type=='historical')
 
+async def generate_step(request: StoryRequest, checkpoint: dict):
+    settings = request.model_dump_json()
+    plan = Plan.model_validate(checkpoint["plan"]) if checkpoint.get("plan") else await structured(Plan, f'Create an original age-appropriate story plan, concise full story, at most 5 characters with unique IDs, and publishing metadata. Historical facts require review; avoid invented facts. Settings: {settings}')
+    ids = {c.id for c in plan.characters}
+    if len(ids) != len(plan.characters) or not ids or '' in ids:
+        raise ValueError('Invalid character IDs')
+    durations = [min(request.scene_duration, request.duration_seconds-i) for i in range(0, request.duration_seconds, request.scene_duration)]
+    scenes = [Scene.model_validate(x) for x in checkpoint.get("scenes", [])]
+    if not checkpoint.get("plan"):
+        return {"checkpoint": {"plan": plan.model_dump(), "scenes": []}, "completed": 0, "total": len(durations)}
+    for i, duration in list(enumerate(durations, 1))[len(scenes):len(scenes)+1]:
+        previous = [f'{s.scene_number}: {s.title}: {s.action[:180]}' for s in scenes[-3:]]
+        prompt = f'Write scene {i} of {len(durations)}, exactly {duration} seconds. Advance the plot proportionally; finish the story only in the final scene. Use only existing character IDs, list all speakers in characters, keep speech under {int(duration*2)} words. Settings: {settings}. Plan: {plan.model_dump_json()}. Recent scenes: {dump(previous)}. Return one scene.'
+        for attempt in range(2):
+            scene = await structured(Scene, prompt + (' Correct character references.' if attempt else ''))
+            scene.scene_number = i
+            scene.duration_seconds = duration
+            if not request.narration_enabled: scene.narration = ''
+            try:
+                check_scene(scene, ids)
+                break
+            except ValueError:
+                if attempt: raise
+        scenes.append(scene)
+    result = MasterStory(**plan.model_dump(), scenes=scenes, audience=request.audience, language=request.language, factual_review_required=request.story_type=='historical').model_dump() if len(scenes)==len(durations) else None
+    return {"checkpoint": {"plan":plan.model_dump(), "scenes":[s.model_dump() for s in scenes]}, "completed":len(scenes), "total":len(durations), "result":result}
+
+
 async def regenerate(request, story, kind, index, instruction):
     if kind == 'scene':
         old = story.scenes[index]

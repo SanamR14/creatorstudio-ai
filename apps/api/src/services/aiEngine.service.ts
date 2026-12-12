@@ -51,7 +51,7 @@ export async function generateMasterStory(
   return callStoryEngine("generate", payload);
 }
 
-export async function callStoryEngine(endpoint: "generate" | "regenerate", payload: unknown) {
+export async function callStoryEngine(endpoint: "generate" | "regenerate" | "step", payload: unknown) {
   try {
     const response = await fetch(
       `${AI_ENGINE_URL}/api/stories/${endpoint}`,

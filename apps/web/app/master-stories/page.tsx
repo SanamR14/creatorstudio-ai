@@ -87,6 +87,7 @@ async function waitJob<T>(path: string, body: unknown): Promise<T> {
       "/master-stories/jobs/" + jobId,
     );
     if (job.status === "completed") return job.result as T;
+    if (job.status === "cancelled") throw new Error("Generation cancelled");
     if (job.status === "failed")
       throw new Error(job.error || "Generation failed");
   }
@@ -119,6 +120,44 @@ export default function MasterStories() {
   useEffect(() => {
     refresh().catch((e) => setStatus(message(e)));
   }, []);
+  const [jobs, setJobs] = useState<
+    {
+      id: string;
+      kind: string;
+      status: string;
+      completed: number;
+      total: number;
+      error?: string;
+      cancel_requested: boolean;
+    }[]
+  >([]);
+  useEffect(() => {
+    let active = true;
+    async function poll() {
+      try {
+        const rows = await request<typeof jobs>("/master-stories/jobs");
+        if (active) setJobs(rows);
+      } catch (e) {
+        if (active) setStatus(message(e));
+      }
+    }
+    void poll();
+    const timer = setInterval(() => void poll(), 2000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+  const [versions, setVersions] = useState<
+      { revision: number; saved_at: string; story: Story }[]
+    >([]),
+    [preview, setPreview] = useState<number | null>(null),
+    [report, setReport] = useState<{
+      revision: number;
+      valid: boolean;
+      errors: string[];
+      warnings: string[];
+    } | null>(null);
   const dirty =
     !!saved && JSON.stringify(saved.story) !== JSON.stringify(draft);
   useEffect(() => {
@@ -133,6 +172,9 @@ export default function MasterStories() {
   function show(v: Saved) {
     setSaved(v);
     setDraft(v.story);
+    setVersions([]);
+    setPreview(null);
+    setReport(null);
   }
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -346,6 +388,83 @@ export default function MasterStories() {
             </button>
           </fieldset>
         </form>
+        <section className={panel + " space-y-3"}>
+          <h2 className="font-bold">Persistent AI jobs</h2>
+          {jobs.map((j) => (
+            <div
+              key={j.id}
+              className="border border-white/10 rounded-lg p-3 space-y-2"
+            >
+              <p>
+                {j.kind} · {j.status}
+                {j.cancel_requested && j.status === "running"
+                  ? " · cancellation requested"
+                  : ""}
+              </p>
+              <progress
+                className="w-full"
+                max={Math.max(1, j.total)}
+                value={j.completed}
+              />
+              <p className="text-sm">
+                {j.completed} / {j.total}{" "}
+                {j.kind === "generate" ? "scenes" : "items"}
+                {j.error ? " · " + j.error : ""}
+              </p>
+              {["queued", "running"].includes(j.status) && (
+                <button
+                  className={action}
+                  disabled={j.cancel_requested}
+                  onClick={() =>
+                    void request(
+                      "/master-stories/jobs/" + j.id + "/cancel",
+                      "POST",
+                      {},
+                    ).catch((e) => setStatus(message(e)))
+                  }
+                >
+                  Cancel
+                </button>
+              )}
+              {["failed", "cancelled"].includes(j.status) && (
+                <button
+                  className={action}
+                  onClick={() =>
+                    void request(
+                      "/master-stories/jobs/" + j.id + "/retry",
+                      "POST",
+                      {},
+                    ).catch((e) => setStatus(message(e)))
+                  }
+                >
+                  Retry from checkpoint
+                </button>
+              )}
+              {j.status === "completed" && j.kind === "generate" && (
+                <button
+                  className={action}
+                  disabled={busy}
+                  onClick={() => {
+                    if (allowSwitch())
+                      void run(async () => {
+                        const job = await request<{ result: Saved }>(
+                          "/master-stories/jobs/" + j.id,
+                        );
+                        show(
+                          await request<Saved>(
+                            "/master-stories/" + job.result.id,
+                          ),
+                        );
+                        await refresh();
+                      });
+                  }}
+                >
+                  Open result
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
         <p role="status">{status}</p>
         <section className={panel}>
           <h2 className="font-bold">Saved stories</h2>
@@ -663,6 +782,124 @@ export default function MasterStories() {
                   Advisory checks only; review accuracy and actual speech timing
                   manually.
                 </p>
+              </div>
+              <div className="space-y-3 border border-white/10 rounded-lg p-3">
+                <h3 className="font-semibold">
+                  Saved version history and readiness
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className={action}
+                    onClick={() =>
+                      void run(async () => {
+                        setVersions(
+                          await request<typeof versions>(
+                            "/master-stories/" + saved.id + "/versions",
+                          ),
+                        );
+                        setPreview(null);
+                      })
+                    }
+                  >
+                    Load versions
+                  </button>
+                  <button
+                    className={action}
+                    disabled={dirty}
+                    onClick={() =>
+                      void run(async () => {
+                        show(
+                          await request<Saved>(
+                            "/master-stories/" + saved.id + "/duplicate",
+                            "POST",
+                            {},
+                          ),
+                        );
+                        await refresh();
+                      })
+                    }
+                  >
+                    Duplicate saved story
+                  </button>
+                  <button
+                    className={action}
+                    disabled={dirty}
+                    onClick={() =>
+                      void run(async () => {
+                        setReport(
+                          await request<NonNullable<typeof report>>(
+                            "/master-stories/" + saved.id + "/validate",
+                          ),
+                        );
+                      })
+                    }
+                  >
+                    Validate saved story
+                  </button>
+                </div>
+                {versions.map((v) => (
+                  <div key={v.revision} className="space-y-2">
+                    <button
+                      className="text-violet-300"
+                      onClick={() =>
+                        setPreview(preview === v.revision ? null : v.revision)
+                      }
+                    >
+                      Revision {v.revision} ·{" "}
+                      {new Date(v.saved_at).toLocaleString()} · {v.story.title}
+                    </button>
+                    {preview === v.revision && (
+                      <>
+                        <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs">
+                          {JSON.stringify(v.story, null, 2)}
+                        </pre>
+                        <button
+                          className={action}
+                          disabled={dirty || v.revision === saved.revision}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                "Restore this version as a new revision?",
+                              )
+                            )
+                              void run(async () => {
+                                show(
+                                  await request<Saved>(
+                                    "/master-stories/" + saved.id + "/restore",
+                                    "POST",
+                                    {
+                                      revision: saved.revision,
+                                      targetRevision: v.revision,
+                                    },
+                                  ),
+                                );
+                                await refresh();
+                                setStatus("Version restored.");
+                              });
+                          }}
+                        >
+                          Restore version
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ))}
+                {report && !dirty && (
+                  <div>
+                    <p>
+                      Revision {report.revision}:{" "}
+                      {report.valid
+                        ? "Structural checks passed"
+                        : "Structural errors found"}
+                    </p>
+                    {[...report.errors, ...report.warnings].map((x, i) => (
+                      <p key={i}>{x}</p>
+                    ))}
+                    <p className="text-xs">
+                      Not a guarantee of factual accuracy or render readiness.
+                    </p>
+                  </div>
+                )}
               </div>
               <div className="flex flex-wrap gap-2">
                 <button

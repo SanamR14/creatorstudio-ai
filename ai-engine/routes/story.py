@@ -64,3 +64,17 @@ async def regenerate_item(request: RegenerateRequest):
         raise HTTPException(504, 'Local AI timed out')
     except (ValueError, KeyError, httpx.HTTPError):
         raise HTTPException(502, 'AI could not generate a valid replacement')
+
+from engines.text_engine import generate_step
+class StepRequest(BaseModel):
+    config: StoryRequest
+    checkpoint: dict
+
+@router.post('/step')
+async def story_step(request: StepRequest):
+    try:
+        return await generate_step(request.config, request.checkpoint)
+    except httpx.TimeoutException:
+        raise HTTPException(504, 'Local AI timed out')
+    except (ValueError, KeyError, httpx.HTTPError):
+        raise HTTPException(502, 'AI step failed; retry from checkpoint')
