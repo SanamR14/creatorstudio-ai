@@ -1,7 +1,25 @@
-'use client';
-import Link from 'next/link';
-import {useEffect,useState} from 'react';
-import StudioShell from '../components/studio-shell';
-import {request,panel,action,tools,message,type User,type Project,type Image,type Ledger,type Job} from '../lib/studio';
-export default function Dashboard(){const [data,setData]=useState<{user:User;projects:Project[];images:Image[];ledger:Ledger[];jobs:Job[]}|null>(null),[error,setError]=useState('');async function load(){setError('');try{const [user,projects,images,ledger,jobs]=await Promise.all([request<User>('/me'),request<Project[]>('/projects'),request<Image[]>('/images'),request<Ledger[]>('/credits/history'),request<Job[]>('/images/jobs')]);setData({user,projects,images,ledger,jobs})}catch(e){setError(message(e))}}useEffect(()=>{void load()},[]);
-return <StudioShell title="Overview">{error&&<p role="alert" className="text-red-300">{error} <button onClick={()=>void load()}>Retry</button></p>}{!data?<p>Loading dashboard…</p>:<><section className="rounded-2xl bg-gradient-to-r from-violet-900/50 to-[#151824] p-6"><h1 className="text-3xl font-bold">Welcome, {data.user.name}</h1><p className="text-slate-300">Create, organize and bring your ideas to life.</p><Link className={action} href="/projects">+ New project</Link></section><div className="my-6 grid gap-4 sm:grid-cols-3">{[['Available credits',data.user.unlimited?'Unlimited':data.user.balance??0],['Loaded projects',data.projects.length],['Loaded images',data.images.length]].map(([label,value])=><div key={label} className={panel}><p className="text-sm text-slate-400">{label}</p><p className="text-3xl font-bold">{value}</p></div>)}</div><h2>AI creative tools</h2><div className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{tools.map(t=>{const content=<><span className="text-3xl text-violet-400">{t.icon}</span><h3 className="mt-3 font-semibold text-white">{t.title}</h3><p className="text-sm text-slate-400">{t.description}</p><span className="text-xs text-violet-300">{t.href?'Open tool →':'Coming soon'}</span></>;return t.href?<Link key={t.title} href={t.href} className={panel+' block hover:border-violet-500'}>{content}</Link>:<div key={t.title} className={panel}>{content}</div>})}</div><div className="grid gap-5 xl:grid-cols-2"><section className={panel}><h2>Recent projects</h2>{data.projects.slice(0,5).map(p=><Link key={p.id} href={'/projects/'+p.id} className="block border-b border-white/10 py-3">{p.title} <span className="text-xs text-slate-400">· {p.kind}</span></Link>)}{!data.projects.length&&<p>No projects yet.</p>}<Link href="/projects">View all projects →</Link></section><section className={panel}><h2>Recent credit activity</h2>{data.ledger.slice(0,5).map(l=><div key={l.reference} className="flex justify-between border-b border-white/10 py-3 text-sm"><span>{l.reason.replace(/_/g,' ')}</span><span className={l.amount>=0?'text-emerald-300':'text-slate-300'}>{l.amount>0?'+':''}{l.amount}</span></div>)}<Link href="/credits">Credit history →</Link></section><section className={panel}><h2>Recent creations</h2><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{data.images.slice(0,6).map(i=><Link key={i.id} href="/gallery"><img src={i.previewUrl} alt={i.prompt} className="aspect-square w-full rounded-lg object-cover"/></Link>)}</div>{!data.images.length&&<p>No images yet.</p>}<Link href="/gallery">Open gallery →</Link></section><section className={panel}><h2>Recent image jobs</h2>{data.jobs.slice(0,5).map(j=><div key={j.id} className="border-b border-white/10 py-3"><p className="truncate text-sm">{j.prompt}</p><span className="text-xs text-slate-400">{j.status}</span></div>)}<Link href="/tools/image">Image workspace →</Link></section></div></>}</StudioShell>}
+import Link from "next/link";
+import StudioShell from "../components/studio-shell";
+export default function Dashboard() {
+  return (
+    <StudioShell title="Overview">
+      <h1 className="text-3xl font-bold">Local AI Production Studio</h1>
+      <p className="my-4">Create stories and books without paid AI APIs.</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        {[
+          ["Master Story", "/master-stories"],
+          ["Storybook Studio", "/storybooks"],
+        ].map(([t, h]) => (
+          <Link
+            key={h}
+            className="rounded-xl border border-white/10 p-6"
+            href={h}
+          >
+            {t}
+          </Link>
+        ))}
+      </div>
+      <p className="mt-6">Local image and video generation: upcoming.</p>
+    </StudioShell>
+  );
+}

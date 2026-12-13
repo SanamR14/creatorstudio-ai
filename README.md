@@ -2,6 +2,9 @@
 
 Fresh starter repository; not a migration for the earlier example schema. Next.js 15, React 19, Tailwind 4, Express 5, PostgreSQL 16. No AI or payment calls yet. Prices are illustrative USD prices. Welcome credits are granted once after email verification; expiry and spending/reservation are later phases. Owner role is read from the database and displays unlimited credits; actual generation bypass is not implemented because generation is not implemented.
 
+# Phase 2A–2C revised patch
+Apply over tested Phase 1E Part 2. Run db/migrations/storybooks.sql even if previously applied. Source text limit 4000 characters. Faithful and framed modes are prompt-based, not fact verification. Supplied text is preserved, generated adaptations require review. Direct books have nullable source_id. Legacy paid generation routes and workers are disabled; old provider code and records remain for backup, not active generation. Do not run legacy provider scripts. Remove FAL_KEY and OPENROUTER_API_KEY from local environment. Image/video local inference is not implemented.
+
 ## macOS / Windows / Linux
 Install Node.js 22 LTS, Git and Docker Desktop (or Docker Engine with Compose). Open terminal in this directory. Run `node -v`, `npm -v`, `docker compose version`.
 

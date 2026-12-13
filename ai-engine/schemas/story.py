@@ -3,6 +3,11 @@ from pydantic import BaseModel, Field
 
 
 class StoryRequest(BaseModel):
+    story_mode: Literal["faithful", "framed", "creative"] = "creative"
+    source_text: str = Field(default="", max_length=4000)
+    source_reference: str = Field(default="", max_length=300)
+    framing: str = Field(default="", max_length=500)
+
 
     topic: str = Field(
         min_length=3,
@@ -34,7 +39,7 @@ class StoryRequest(BaseModel):
     narration_enabled: bool = True
 
     story_type: Literal[
-        "fiction", "historical", "educational"
+        "fiction", "historical", "educational", "bible"
     ] = "fiction"
 
 
@@ -111,3 +116,7 @@ class MasterStory(BaseModel):
     publishing: PublishingMetadata
 
     factual_review_required: bool = False
+    original_story: str = ""
+    source_text: str = ""
+    source_reference: str = ""
+    story_mode: str = "creative"

@@ -44,19 +44,13 @@ export default function StudioShell({
   }
   const nav = [
     ["Overview", "/dashboard"],
-    ["My Projects", "/projects"],
-    ["My Gallery", "/gallery"],
-    ["Image Generator", "/tools/image"],
-    ["Video Generator", "/tools/video"],
-    ["Video Gallery", "/videos"],
-    ["Story to Video", "/stories"],
-    ...(user?.role === "owner" ? [["Master Story", "/master-stories"]] : []),
-    ["Credits", "/credits"],
-    ["Plans", "/pricing"],
-    ["Settings", "/settings"],
-    ...(user && ["owner", "admin"].includes(user.role)
-      ? [["Admin Dashboard", "/admin"]]
+    ...(user?.role === "owner"
+      ? [
+          ["Master Story", "/master-stories"],
+          ["Storybook Studio", "/storybooks"],
+        ]
       : []),
+    ["Settings", "/settings"],
   ];
   if (!user)
     return (
@@ -117,12 +111,7 @@ export default function StudioShell({
       <main className="min-w-0">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
           <span className="text-sm text-slate-400">Workspace / {title}</span>
-          <Link
-            href="/credits"
-            className="rounded-lg bg-violet-500/10 px-3 py-2 text-violet-300"
-          >
-            {user.unlimited ? "∞ Unlimited" : `${user.balance ?? 0} credits`}
-          </Link>
+          <span className="text-sm text-violet-300">Local AI only</span>
         </header>
         <div className="mx-auto max-w-[1500px] p-5 lg:p-8">
           {error && (

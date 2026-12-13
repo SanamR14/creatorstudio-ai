@@ -33,6 +33,10 @@ type Scene = {
   transition: string;
 };
 type Story = {
+  original_story?: string;
+  source_text?: string;
+  source_reference?: string;
+  story_mode?: string;
   title: string;
   synopsis: string;
   opening_hook: string;
@@ -95,12 +99,18 @@ async function waitJob<T>(path: string, body: unknown): Promise<T> {
 }
 const tabs = [
   "Overview",
+  "Original Story",
   "Script",
   "Characters",
   "Scenes",
   "Publishing",
 ] as const;
 export default function MasterStories() {
+  const [mode, setMode] = useState("faithful"),
+    [sourceText, setSourceText] = useState(""),
+    [reference, setReference] = useState(""),
+    [framing, setFraming] = useState("");
+
   const [topic, setTopic] = useState(""),
     [audience, setAudience] = useState("5-9"),
     [duration, setDuration] = useState(24),
@@ -299,6 +309,10 @@ export default function MasterStories() {
                   scene_duration: 8,
                   narration_enabled: narration,
                   story_type: kind,
+                  story_mode: mode,
+                  source_text: sourceText,
+                  source_reference: reference,
+                  framing,
                 }),
               );
               setTab("Overview");
@@ -319,6 +333,52 @@ export default function MasterStories() {
                 onChange={(e) => setTopic(e.target.value)}
               />
             </label>
+            <label className="block">
+              Story fidelity
+              <select
+                className={field}
+                value={mode}
+                onChange={(e) => setMode(e.target.value)}
+              >
+                <option value="faithful">Original / faithful</option>
+                <option value="framed">Faithful with fictional framing</option>
+                <option value="creative">Creative fiction</option>
+              </select>
+            </label>
+            <label className="block">
+              Own story / gist / trusted source
+              <textarea
+                className={field}
+                rows={7}
+                maxLength={4000}
+                value={sourceText}
+                onChange={(e) => setSourceText(e.target.value)}
+              />
+            </label>
+            <label className="block">
+              Source reference
+              <input
+                className={field}
+                maxLength={300}
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+              />
+            </label>
+            {mode === "framed" && (
+              <label className="block">
+                Fictional framing instructions
+                <textarea
+                  className={field}
+                  maxLength={500}
+                  value={framing}
+                  onChange={(e) => setFraming(e.target.value)}
+                />
+              </label>
+            )}
+            <p className="text-sm text-amber-300">
+              AI retellings require factual review. Supplied source is preserved
+              separately.
+            </p>
             <div className="grid gap-3 md:grid-cols-2">
               <label>
                 Audience
@@ -339,9 +399,11 @@ export default function MasterStories() {
                   value={kind}
                   onChange={(e) => setKind(e.target.value)}
                 >
-                  {["fiction", "historical", "educational"].map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
+                  {["fiction", "historical", "educational", "bible"].map(
+                    (x) => (
+                      <option key={x}>{x}</option>
+                    ),
+                  )}
                 </select>
               </label>
               <label>
@@ -526,6 +588,33 @@ export default function MasterStories() {
                     onChange={(v) => change({ [k]: v })}
                   />
                 ))}
+              {tab === "Original Story" && (
+                <div className="space-y-3">
+                  <p>
+                    Source reference: {draft.source_reference || "Not supplied"}
+                  </p>
+                  <p>
+                    {draft.source_text
+                      ? "User supplied source (not independently verified)"
+                      : "Unverified AI draft or legacy story"}
+                  </p>
+                  <pre className="whitespace-pre-wrap">
+                    {draft.original_story || draft.full_story}
+                  </pre>
+                  <button
+                    className={action}
+                    onClick={() =>
+                      download(
+                        draft.original_story || draft.full_story,
+                        "txt",
+                        "text/plain",
+                      )
+                    }
+                  >
+                    Export original story
+                  </button>
+                </div>
+              )}
               {tab === "Script" && (
                 <Edit
                   label="Full story"

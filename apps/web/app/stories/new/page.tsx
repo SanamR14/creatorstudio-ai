@@ -1,2 +1,2 @@
-import StoryEditor from '../story-editor';
-export default function NewStory(){return <StoryEditor/>;}
+import {redirect} from 'next/navigation';
+export default function Page(){redirect('/dashboard')}

@@ -18,6 +18,8 @@ app = FastAPI(
 )
 
 app.include_router(story_router)
+from routes.storybook import router as book_router
+app.include_router(book_router)
 
 
 @app.get("/")

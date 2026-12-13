@@ -10,6 +10,10 @@ import {
 } from "../services/aiEngine.service";
 const router = Router();
 const config = z.object({
+  story_mode: z.enum(["faithful", "framed", "creative"]).default("creative"),
+  source_text: z.string().max(4000).default(""),
+  source_reference: z.string().max(300).default(""),
+  framing: z.string().max(500).default(""),
   topic: z.string().trim().min(3).max(3000),
   audience: z.enum(["1-4", "5-9", "10-13", "general"]),
   genre: z.string().max(100),
@@ -18,7 +22,7 @@ const config = z.object({
   duration_seconds: z.number().int().min(8).max(900),
   scene_duration: z.number().int().min(4).max(15),
   narration_enabled: z.boolean(),
-  story_type: z.enum(["fiction", "historical", "educational"]),
+  story_type: z.enum(["fiction", "historical", "educational", "bible"]),
 });
 const character = z.object({
   id: z.string().min(1),
@@ -56,6 +60,10 @@ const scene = z.object({
   transition: z.string(),
 });
 const storySchema = z.object({
+  original_story: z.string().optional(),
+  source_text: z.string().optional(),
+  source_reference: z.string().optional(),
+  story_mode: z.string().optional(),
   title: z.string().min(1),
   synopsis: z.string(),
   opening_hook: z.string(),
